@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailCheck — Solana long-tail token risk checker</title>
+<meta name="description" content="Paste a Solana mint address and get an explainable 0–100 pre-trade risk score plus execution-cost estimate from CoinGecko onchain data.">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="logo">TAIL<span>CHECK</span></div>
+  <div class="tagline">Paste a Solana mint. Know in 10 seconds whether it can be touched.</div>
+</header>
+
+<main>
+  <section class="checker">
+    <div class="input-row">
+      <label class="visually-hidden" for="address">Solana mint address</label>
+      <input id="address" type="text" spellcheck="false" autocomplete="off"
+             autocapitalize="off" autocorrect="off" inputmode="text"
+             placeholder="Solana mint address, e.g. DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">
+      <button id="check" type="button">Check risk</button>
+    </div>
+    <div class="size-row">
+      <label for="size">Planned order size (USD)</label>
+      <input id="size" type="number" min="0.01" max="1000000" step="any" value="100" inputmode="decimal">
+      <span class="size-hint">Execution cost is estimated for this size against the deepest pool.</span>
+    </div>
+    <div class="presets">
+      <span>Demo cases:</span>
+      <button type="button" data-preset="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">BONK — established</button>
+      <button type="button" data-preset="JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN">JUP — established</button>
+      <button type="button" data-preset="6SjiDj8z9BrMdUCiYAYbJ4pqGM2ofpgWpKd8fuTG1qu8">Poppy — fresh, high risk</button>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section id="empty-state" class="empty-state">
+    <h2>How it works</h2>
+    <ol>
+      <li><strong>Paste a mint address</strong> (or tap a demo case). No wallet connection, no trading.</li>
+      <li><strong>Read the score.</strong> 100 is safest; every deduction below it names the observed
+          CoinGecko onchain value and the rule that fired — liquidity, pool age, holder
+          concentration, mint/freeze authority, sell pressure, drawdown.</li>
+      <li><strong>Check your size.</strong> The execution table estimates what your planned order
+          really costs against the deepest pool, and the largest order that keeps price
+          impact under 1% / 3%.</li>
+    </ol>
+    <div class="bands">
+      <span class="band-chip" data-band="ok">70–100 · OK to trade · 能碰</span>
+      <span class="band-chip" data-band="small">45–69 · Small size only · 小仓试</span>
+      <span class="band-chip" data-band="avoid">0–44 · Stay away · 别碰</span>
+    </div>
+    <p class="empty-note">Missing data is shown as “no data” and never counted as safe.
+       Scores summarize public onchain data; they are not financial advice.</p>
+  </section>
+
+  <section id="result" class="result hidden">
+    <div class="score-card">
+      <div class="token-head">
+        <img id="token-img" alt="" class="hidden">
+        <div class="token-head-text">
+          <div id="token-name" class="token-name"></div>
+          <div id="token-meta" class="token-meta"></div>
+          <button id="copy-address" type="button" class="copy-address hidden">Copy mint address</button>
+        </div>
+      </div>
+      <div class="dial-wrap">
+        <svg viewBox="0 0 200 120" class="dial" aria-hidden="true">
+          <path d="M20 105 A85 85 0 0 1 180 105" class="dial-track"/>
+          <path id="dial-arc" d="M20 105 A85 85 0 0 1 180 105" class="dial-arc"/>
+        </svg>
+        <div class="dial-score"><span id="score">–</span><small>/100</small></div>
+      </div>
+      <div id="verdict" class="verdict"></div>
+      <p id="verdict-note" class="verdict-note"></p>
+      <div class="cross-check" id="cross-check"></div>
+    </div>
+
+    <div class="detail">
+      <h2>Why this score — every deduction, traced to data</h2>
+      <div class="table-wrap">
+        <table id="items">
+          <thead><tr><th scope="col">Check</th><th scope="col">Observed</th><th scope="col">Points</th><th scope="col">Reason</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <h2>Execution quality — what your order size really costs</h2>
+      <p class="exec-summary" id="exec-summary"></p>
+      <div class="table-wrap">
+        <table id="execution">
+          <thead><tr><th scope="col">Order size</th><th scope="col">Price impact</th><th scope="col">Est. cost vs spot</th><th scope="col">% of fetched pool liquidity</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="exec-note" id="exec-note"></p>
+
+      <h2>Top pools</h2>
+      <div class="table-wrap">
+        <table id="pools">
+          <thead><tr><th scope="col">Pool</th><th scope="col">DEX</th><th scope="col">Liquidity</th><th scope="col">Age</th><th scope="col">24h volume</th><th scope="col">24h buys / sells</th><th scope="col">24h Δ</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="source" id="source"></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>
+     (onchain DEX data via GeckoTerminal). Scores are a risk summary of public
+     onchain data, not financial advice. No trading happens here.</p>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

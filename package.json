@@ -1,0 +1,14 @@
+{
+  "description": "Solana long-tail token pre-trade risk checker powered by CoinGecko onchain data",
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "long-tail-risk-check",
+  "private": true,
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
