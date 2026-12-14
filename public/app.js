@@ -29,6 +29,37 @@ const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 let requestSeq = 0;
 let currentAddress = null;
 
+// Server mode first (Analyst key stays server-side). On a static host
+// (GitHub Pages demo) there is no /api/check, so fall back to calling
+// the keyless GeckoTerminal API (CoinGecko onchain data) directly
+// from the browser with the same scoring/execution modules. A JSON
+// error from a real server is respected, never masked by the fallback.
+async function fetchCheck(address, size) {
+  try {
+    const res = await fetch('api/check?address=' + encodeURIComponent(address) + '&size=' + encodeURIComponent(size));
+    const data = await res.json().catch(() => null);
+    if (data && (res.ok || data.error)) {
+      if (!res.ok) throw new Error(data.error);
+      return data;
+    }
+    // Non-JSON response (e.g. static-host 404 page): fall through.
+  } catch (err) {
+    if (err instanceof Error && err.message && !/fetch|network|load/i.test(err.message)) throw err;
+  }
+  const [{ fetchTokenSnapshot, upstreamErrorMessage }, { scoreToken }, { estimateExecution }] =
+    await Promise.all([
+      import('./lib/coingecko.js'),
+      import('./lib/scoring.js'),
+      import('./lib/execution.js'),
+    ]);
+  try {
+    const snapshot = await fetchTokenSnapshot(address, { keylessOnly: true });
+    return { snapshot, result: scoreToken(snapshot), execution: estimateExecution(snapshot.pools, size) };
+  } catch (err) {
+    throw new Error(upstreamErrorMessage(err).message);
+  }
+}
+
 function setStatus(text, kind = '') {
   const status = $('#status');
   status.textContent = text;
@@ -49,9 +80,7 @@ async function check(address) {
     if (!Number.isFinite(size) || size <= 0 || size > 1_000_000) {
       throw new Error('Order size must be between $0.01 and $1,000,000.');
     }
-    const res = await fetch('/api/check?address=' + encodeURIComponent(address) + '&size=' + encodeURIComponent(size));
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.error || `Request failed (HTTP ${res.status}). Try again in a moment.`);
+    const data = await fetchCheck(address, size);
     if (seq !== requestSeq) return; // a newer check superseded this one
     currentAddress = address;
     render(data.snapshot, data.result, data.execution);

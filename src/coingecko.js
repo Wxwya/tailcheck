@@ -30,6 +30,11 @@
 //   Demo        : https://api.coingecko.com/api/v3,     header x-cg-demo-api-key
 //   No key      : https://api.geckoterminal.com/api/v2 (keyless, same JSON
 //                 shapes without the /onchain prefix, low rate limit)
+//
+// This module runs in Node (server mode, key from env) and in the
+// browser (static GitHub Pages demo, keyless only — a key must never
+// ship to the client). Pass { keylessOnly: true } to force the
+// keyless GeckoTerminal provider regardless of environment.
 
 const NETWORK = 'solana';
 const MAX_POOL_PAGES = 3;
@@ -63,9 +68,11 @@ export function upstreamErrorMessage(err) {
   return { httpStatus: 502, message: 'CoinGecko data is temporarily unavailable. Try again in a moment.' };
 }
 
-function provider() {
-  const key = process.env.COINGECKO_API_KEY?.trim();
-  const plan = (process.env.COINGECKO_PLAN || 'analyst').toLowerCase();
+const env = typeof process !== 'undefined' ? process.env : {};
+
+function provider(options = {}) {
+  const key = options.keylessOnly ? null : env.COINGECKO_API_KEY?.trim();
+  const plan = (env.COINGECKO_PLAN || 'analyst').toLowerCase();
   if (key && plan === 'demo') {
     return { name: 'CoinGecko Demo API', base: 'https://api.coingecko.com/api/v3/onchain', headers: { 'x-cg-demo-api-key': key } };
   }
@@ -75,7 +82,7 @@ function provider() {
   return { name: 'GeckoTerminal keyless API (no key configured)', base: 'https://api.geckoterminal.com/api/v2', headers: {} };
 }
 
-async function getJson(url, headers) {
+async function getJson(url, headers, attempt = 0) {
   let res;
   try {
     res = await fetch(url, {
@@ -84,6 +91,12 @@ async function getJson(url, headers) {
     });
   } catch (err) {
     throw new UpstreamError(0, `network/timeout fetching ${url.split('?')[0]}: ${err.message}`);
+  }
+  // Keyless tier rate-limits hard; one snapshot is several calls, so
+  // back off and retry a 429 instead of failing the whole check.
+  if (res.status === 429 && attempt < 2) {
+    await new Promise((r) => setTimeout(r, 2_000 * (attempt + 1)));
+    return getJson(url, headers, attempt + 1);
   }
   if (!res.ok) {
     const body = await res.text().catch(() => '');
@@ -108,8 +121,8 @@ const relAddress = (rel) => {
  * Fetch everything the scoring engine needs for one mint address.
  * Returns a normalized snapshot; every field traces to one API response.
  */
-export async function fetchTokenSnapshot(address) {
-  const p = provider();
+export async function fetchTokenSnapshot(address, options = {}) {
+  const p = provider(options);
   const enc = encodeURIComponent(address);
   const [tokenRes, infoRes] = await Promise.all([
     getJson(`${p.base}/networks/${NETWORK}/tokens/${enc}`, p.headers),
@@ -181,7 +194,7 @@ export async function fetchTokenSnapshot(address) {
 
   // Analyst-only enrichment: exact top holders. Never fatal.
   let topHolders = null;
-  if (process.env.COINGECKO_API_KEY && (process.env.COINGECKO_PLAN || 'analyst') !== 'demo') {
+  if (!options.keylessOnly && env.COINGECKO_API_KEY && (env.COINGECKO_PLAN || 'analyst') !== 'demo') {
     const th = await getJson(`${p.base}/networks/${NETWORK}/tokens/${enc}/top_holders`, p.headers).catch(() => null);
     topHolders = th?.data ?? null;
   }

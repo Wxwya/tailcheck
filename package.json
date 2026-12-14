@@ -7,7 +7,8 @@
   "private": true,
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build:static": "node scripts/build-static.mjs"
   },
   "type": "module",
   "version": "0.1.0"

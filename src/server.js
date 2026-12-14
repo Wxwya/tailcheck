@@ -7,11 +7,20 @@ import { scoreToken } from './scoring.js';
 import { estimateExecution } from './execution.js';
 
 const root = fileURLToPath(new URL('../public/', import.meta.url));
+const srcRoot = fileURLToPath(new URL('../src/', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 // Static allowlist: only these files are ever served, whatever else
-// ends up in public/ later.
-const STATIC_FILES = new Set(['index.html', 'app.js', 'style.css']);
+// ends up in public/ later. lib/*.js maps to the shared src modules
+// so the browser fallback runs the exact same code as the server.
+const STATIC_FILES = new Map([
+  ['index.html', join(root, 'index.html')],
+  ['app.js', join(root, 'app.js')],
+  ['style.css', join(root, 'style.css')],
+  ['lib/coingecko.js', join(srcRoot, 'coingecko.js')],
+  ['lib/scoring.js', join(srcRoot, 'scoring.js')],
+  ['lib/execution.js', join(srcRoot, 'execution.js')],
+]);
 
 // Solana mint addresses are base58, 32-44 chars.
 const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -19,8 +28,9 @@ const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
-  // Token images come from CoinGecko's CDN; everything else is same-origin.
-  'content-security-policy': "default-src 'self'; img-src 'self' https: data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'",
+  // Token images come from CoinGecko's CDN; the keyless GeckoTerminal
+  // API is allowed for the browser fallback. Everything else same-origin.
+  'content-security-policy': "default-src 'self'; img-src 'self' https: data:; style-src 'self'; script-src 'self'; connect-src 'self' https://api.geckoterminal.com; base-uri 'none'",
 };
 
 const server = createServer(async (req, res) => {
@@ -49,7 +59,7 @@ const server = createServer(async (req, res) => {
     }
     const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     if (!STATIC_FILES.has(file)) return json(res, 404, { error: 'Not found.' });
-    const body = await readFile(join(root, file));
+    const body = await readFile(STATIC_FILES.get(file));
     res.writeHead(200, {
       ...SECURITY_HEADERS,
       'content-type': MIME[extname(file)] || 'application/octet-stream',
